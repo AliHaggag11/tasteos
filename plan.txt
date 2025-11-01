@@ -1,0 +1,411 @@
+TasteOS - Smart F&B Operating System
+Architecture Overview
+Project Structure: New Next.js 14+ project with App Router in /tasteos directory
+
+Database: Supabase with multi-tenant architecture (organization-based)
+
+Routing: Subdomain-based per restaurant (e.g., bistrobella.tasteos.app)
+
+Payment: Client-specific Paymob credentials stored per organization
+
+AI: Gemini 2.5 Flash for insights, recommendations, and sentiment analysis
+
+Database Schema Design
+Create comprehensive Supabase schema supporting all 9 modules:
+
+Core Tables:
+
+organizations - Restaurant/venue entities with subdomain, branding, settings
+branches - Multiple locations per organization
+organization_members - Staff with roles (owner, manager, staff)
+payment_credentials - Encrypted Paymob keys per organization
+Menu System:
+
+categories - Menu sections (Appetizers, Mains, Desserts)
+menu_items - Dishes with pricing, images, translations, allergens
+item_variants - Sizes/options (Small/Large, Extra Cheese)
+seasonal_themes - Ramadan, Christmas templates
+Ordering & Payments:
+
+orders - Customer orders with status tracking
+order_items - Line items with modifications
+payments - Transaction records with Paymob references
+tables - QR codes for dine-in ordering
+Loyalty & Customers:
+
+customers - Phone/email-based customer profiles
+loyalty_cards - Digital cards with point balances
+loyalty_rules - Configurable reward programs
+loyalty_transactions - Points earned/redeemed
+apple_wallet_passes - Pass IDs for Apple Wallet integration
+Inventory:
+
+ingredients - Raw materials with units
+item_ingredients - Recipe mappings (1 burger = 150g beef + 1 bun)
+stock_levels - Current quantities per branch
+stock_alerts - Low stock notifications
+Feedback System:
+
+feedback - Customer reviews with sentiment, visibility (public/private)
+feedback_categories - Food, Service, Ambience tags
+feedback_replies - Manager responses
+Analytics & AI:
+
+menu_analytics - Daily metrics (views, orders, revenue per item)
+ai_insights - Generated recommendations and trends
+cart_abandonments - Track incomplete orders
+Marketing:
+
+campaigns - Scheduled promotions
+campaign_targets - Audience segments (inactive, high-spenders)
+message_templates - WhatsApp/SMS/Email templates
+Module Implementation Plan
+Phase 1: Foundation & Authentication
+Setup:
+
+Initialize Next.js project with TypeScript, Tailwind CSS 4, Framer Motion
+Configure Supabase client (SSR-enabled)
+Set up subdomain routing middleware
+Implement RLS policies for multi-tenant data isolation
+Authentication:
+
+Owner/manager dashboard at app.tasteos.app
+Magic link + OAuth (Google) via Supabase Auth
+Role-based access control (owner, manager, staff)
+Landing Page (www.tasteos.app):
+
+Hero section with value proposition
+Feature showcase for all 9 modules
+Pricing table (Starter $29, Pro $79, Premium $149)
+CTA for signup
+Phase 2: Smart QR Menus (Module 1)
+Customer Menu Interface ({subdomain}.tasteos.app/menu):
+
+Modern responsive grid/list layout
+Category navigation with smooth scrolling
+Item cards with images, descriptions, pricing, allergen icons
+Multilingual support (English, Arabic initially)
+Theme engine (Light/Dark + seasonal: Ramadan, Christmas, Summer)
+Dietary filters (Vegetarian, Vegan, Gluten-Free)
+Menu Management Dashboard:
+
+CRUD operations for categories and items
+Drag-and-drop reordering
+Quick toggle for item availability
+Bulk image upload with Sharp optimization
+Translation manager for multilingual content
+Daily specials section with expiry scheduling
+QR Code Generation:
+
+Per-table QR codes with tracking
+Downloadable print-ready PDFs
+Analytics: scans per table, peak times
+Phase 3: Instant Ordering & Payments (Module 2)
+Customer Ordering Flow:
+
+Add to cart with item customization
+Cart drawer with running total
+Order notes and special requests
+Table number/delivery address input
+Guest checkout (phone/email only)
+Payment Integration:
+
+Paymob iframe integration
+Card and mobile wallet support
+Webhook handlers for payment confirmation
+Order status: Pending → Confirmed → Preparing → Ready → Completed
+Kitchen Dashboard ({subdomain}.tasteos.app/kitchen):
+
+Real-time order queue using Supabase Realtime
+Order cards with items, table, time elapsed
+One-tap status updates with sound notifications
+Filter by status (new, in-progress, ready)
+POS Dashboard ({subdomain}.tasteos.app/pos):
+
+Quick order entry for walk-ins
+Cash/card payment recording
+Print receipt functionality
+End-of-day sales summary
+Phase 4: AI Menu Insights (Module 3)
+Data Collection:
+
+Track menu item views, add-to-cart, orders, revenue
+Cart abandonment events with abandoned items
+Time-based patterns (breakfast/lunch/dinner trends)
+AI Analysis (Gemini API):
+
+Daily batch analysis of ordering patterns
+Prompt engineering for insights:
+Best-selling items by revenue and quantity
+Underperforming dishes (high views, low orders)
+Cart abandonment reasons (price sensitivity detected)
+Profitability analysis (revenue vs. ingredient cost)
+Optimal pricing suggestions
+Insights Dashboard:
+
+Visual charts (Chart.js or Recharts)
+AI-generated text summaries
+"Action Items" panel with recommendations
+Comparison: this week vs. last week
+Phase 5: AI Recommender (Module 4)
+Real-Time Recommendations:
+
+Collaborative filtering: "Customers who ordered X also loved Y"
+Upsell suggestions in cart: "Add fries for just $2?"
+Combo deals based on popular pairings
+Personalized Recommendations:
+
+Customer profile tracking (favorite items, avg spend)
+"Welcome back! Try our new burger" for repeat visitors
+Dietary preference detection (if customer always orders vegan)
+Implementation:
+
+Gemini API for generating contextual suggestions
+Cached recommendation rules for performance
+A/B testing framework to measure conversion lift
+Phase 6: Loyalty & Membership (Module 5)
+Customer Enrollment:
+
+Auto-create profile on first order (phone/email)
+SMS verification for loyalty activation
+View balance at {subdomain}.tasteos.app/loyalty/{phone}
+Loyalty Rules Engine:
+
+Points per dollar spent (e.g., 1 point per $1)
+Visit-based rewards (5 coffees = 1 free)
+Tiered membership (Silver, Gold, Platinum)
+Expiry rules (points valid for 6 months)
+Apple Wallet Integration:
+
+Generate .pkpass files using PassKit
+Dynamic updates for point balance
+Push notifications for rewards earned
+Digital Loyalty Card:
+
+Beautiful card UI with QR code for staff scanning
+Transaction history
+Redeem rewards at checkout (auto-apply discount)
+Phase 7: Auto-Inventory Tracking (Module 6)
+Ingredient Management:
+
+Define ingredients with units (kg, pieces, liters)
+Set par levels and reorder points
+Supplier contact info
+Recipe Mapping:
+
+Link menu items to ingredients with quantities
+Auto-deduct on every completed order
+Handle item variants (large pizza uses more dough)
+Stock Dashboard:
+
+Current stock levels with color-coded alerts (red = critical)
+Predicted runout date based on usage trends
+Low stock notifications via WhatsApp/Email
+Reorder Suggestions:
+
+AI-powered reorder schedule based on patterns
+"Order 50kg flour by Friday to avoid stockout"
+Purchase order generation (PDF export)
+Phase 8: Multi-Branch Management (Module 7)
+Branch Configuration:
+
+Add unlimited branches under one organization
+Per-branch menu overrides (Branch A has pasta, Branch B doesn't)
+Separate kitchen dashboards per branch
+Unified Analytics Dashboard:
+
+Revenue comparison across branches
+Menu performance by location
+Best/worst performing branches
+Unified reports: total revenue, orders, avg ticket size
+Branch-Specific QR Codes:
+
+Each branch gets unique subdomain or URL param
+Orders routed to correct branch kitchen
+Phase 9: Marketing Automation (Module 8)
+Campaign Builder:
+
+Target segments: Inactive (no order in 2 weeks), High Spenders (top 20%), Birthday customers
+Schedule send time or trigger events (e.g., after 3rd order)
+Discount codes with expiry (15% off, valid 7 days)
+Message Templates:
+
+Pre-built templates for common scenarios
+Variable placeholders: {customer_name}, {reward_points}
+AI copy generation with Gemini (tone: friendly, urgent, festive)
+Delivery Channels:
+
+WhatsApp Business API integration (using 360dialog or Twilio)
+SMS via Twilio/Vonage
+Email via Resend or SendGrid
+Campaign Analytics:
+
+Sent, delivered, opened, clicked, converted metrics
+ROI calculation (campaign cost vs. revenue generated)
+Auto-pause underperforming campaigns
+Phase 10: Feedback Wall + AI Sentiment (Module 9)
+Feedback Collection:
+
+Post-order prompt: "Rate your experience ⭐⭐⭐⭐⭐"
+Optional comment box with category tags (Food, Service, Ambience)
+Choice: "Share publicly" or "Send privately to restaurant"
+Public Feedback Wall ({subdomain}.tasteos.app/feedback):
+
+Masonry grid layout with animated entry (Framer Motion)
+Filter by rating, category, date
+Featured reviews (owner can pin best ones)
+Embeddable widget for restaurant website
+TV display mode (fullscreen rotation of reviews)
+AI Sentiment Analysis:
+
+Gemini API analyzes all feedback for sentiment (positive/negative/neutral)
+Extract key themes: "pasta" mentioned 15 times (12 positive, 3 negative)
+Weekly happiness index score
+Auto-categorize feedback (even if customer didn't tag)
+Admin Feedback Dashboard:
+
+Sentiment breakdown charts
+AI-generated summary: "This week: 85% satisfaction. Top praise: burger quality. Top complaint: slow service during lunch rush."
+Response manager: reply to negative feedback with AI-suggested responses
+Trends over time (improving/declining categories)
+Gamification:
+
+Customers earn 50 loyalty points for leaving feedback
+Monthly prize draw for reviewers
+Technical Implementation Details
+Subdomain Routing:
+
+// middleware.ts
+- Extract subdomain from request.headers.host
+- Query organizations table for matching subdomain
+- Inject org context into request
+- Redirect www → landing page, app → dashboard
+Paymob Integration (Reference: [Paymob Egypt API](https://developers.paymob.com/hub/egypt)):
+
+Credentials Storage:
+
+Store encrypted credentials per organization in payment_credentials table:
+API Key (for authentication)
+Secret Key
+HMAC Key (for webhook verification)
+Public Key
+Integration IDs (separate IDs for card payments, mobile wallets, etc.)
+Payment Flow Implementation:
+
+Authentication: POST to /api/auth/tokens with organization's API key to receive auth token
+Order Registration: POST to /api/ecommerce/orders with order details (amount, items, currency) to receive Paymob order ID
+Payment Key Generation: POST to /api/acceptance/payment_keys with billing data and customer info to receive payment key
+Iframe Display: Render Paymob payment iframe using generated payment key
+Callback Handling: Process success/error redirect URLs with transaction data
+Webhook Integration:
+
+Endpoint: /api/webhooks/paymob/{org_id} for real-time transaction notifications
+Verify HMAC signatures on all webhook payloads for security
+Handle transaction states: pending, success, void, refund
+Update order status and payment records in database
+Payment Methods Supported:
+
+Credit/Debit cards (Visa, Mastercard, Meeza)
+Mobile wallets (Vodafone Cash, Orange Money, Etisalat Cash, etc.)
+Admin Settings UI:
+
+Dashboard page at /settings/payment for clients to securely input their own Paymob credentials
+Credential validation testing before saving
+Support for multiple integration IDs (one for cards, one for wallets)
+Gemini AI Integration:
+
+Server-side API routes for AI calls
+Structured prompts with JSON output mode
+Caching layer (Redis or Supabase) for repeated insights
+Rate limiting per organization
+Real-Time Features:
+
+Supabase Realtime subscriptions for kitchen orders
+Optimistic UI updates for instant feedback
+WebSocket fallback for older browsers
+Performance Optimization:
+
+Image optimization with Sharp + Next.js Image component
+Static generation for public menu pages
+Database indexes on high-query columns (org_id, created_at)
+Edge functions for geo-routing
+Security:
+
+Row Level Security for all tables
+API key encryption (AES-256)
+Rate limiting on public endpoints
+CSRF protection on payment webhooks
+Input validation with Zod
+Deployment Architecture
+Vercel Deployment:
+
+Main app on Vercel with wildcard subdomain support
+Environment variables for Supabase, Gemini, WhatsApp API
+Edge middleware for subdomain routing
+Automatic preview deployments for branches
+Supabase Setup:
+
+Production database with automated backups
+Storage bucket for menu images (CDN-enabled)
+Edge Functions for scheduled tasks (daily AI insights)
+Custom Domain Configuration:
+
+DNS setup guide for customers wanting custom domains
+SSL certificates via Vercel
+File Structure
+tasteos/
+├── app/
+│   ├── (public)/              # Public-facing pages
+│   │   ├── menu/              # Customer menu view
+│   │   ├── order/             # Order flow
+│   │   ├── feedback/          # Public feedback wall
+│   │   └── loyalty/           # Loyalty card lookup
+│   ├── (dashboard)/           # Protected dashboard
+│   │   ├── dashboard/         # Analytics overview
+│   │   ├── menu-manager/      # Menu CRUD
+│   │   ├── orders/            # Order management
+│   │   ├── kitchen/           # Kitchen display
+│   │   ├── inventory/         # Stock management
+│   │   ├── loyalty/           # Loyalty config
+│   │   ├── marketing/         # Campaign builder
+│   │   ├── feedback-admin/    # Feedback insights
+│   │   ├── branches/          # Multi-branch management
+│   │   └── settings/          # Org settings, payments
+│   ├── (landing)/             # Marketing site
+│   │   ├── page.tsx           # Homepage
+│   │   ├── pricing/           # Pricing page
+│   │   └── features/          # Feature details
+│   ├── api/
+│   │   ├── webhooks/          # Payment & external webhooks
+│   │   ├── ai/                # Gemini API routes
+│   │   ├── loyalty/           # Wallet pass generation
+│   │   └── marketing/         # Campaign sending
+│   ├── layout.tsx
+│   └── globals.css
+├── components/
+│   ├── ui/                    # Reusable UI components
+│   ├── menu/                  # Menu-specific components
+│   ├── dashboard/             # Dashboard components
+│   └── marketing/             # Campaign builder components
+├── lib/
+│   ├── supabase/              # Supabase clients & helpers
+│   ├── ai/                    # Gemini integration
+│   ├── payments/              # Paymob SDK wrapper
+│   ├── notifications/         # WhatsApp/SMS/Email
+│   ├── apple-wallet/          # PassKit integration
+│   └── utils/                 # Shared utilities
+├── types/                     # TypeScript definitions
+├── middleware.ts              # Subdomain routing
+├── supabase/
+│   ├── migrations/            # All schema migrations
+│   └── seed.sql               # Demo data
+└── package.json
+Implementation Approach
+Each module will be built as a complete vertical slice:
+
+Database schema + migrations
+API routes (Next.js Route Handlers)
+UI components with Framer Motion animations
+Integration with Supabase RLS
+Testing with demo data
+This ensures each module is fully functional before moving to the next, allowing for incremental testing and user feedback.
