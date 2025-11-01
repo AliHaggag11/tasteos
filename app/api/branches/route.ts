@@ -19,7 +19,7 @@ function getServiceClient() {
   )
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const org = await getOrganization()
     
@@ -29,12 +29,19 @@ export async function GET() {
     
     const supabase = getServiceClient()
     
-    const { data: branches, error } = await supabase
+    const { searchParams } = new URL(request.url)
+    const includeInactive = searchParams.get('include_inactive') === 'true'
+    
+    let query = supabase
       .from('branches')
       .select('*')
       .eq('organization_id', org.id)
-      .eq('is_active', true)
-      .order('name')
+    
+    if (!includeInactive) {
+      query = query.eq('is_active', true)
+    }
+    
+    const { data: branches, error } = await query.order('name')
     
     if (error) {
       console.error('Error fetching branches:', error)
@@ -98,6 +105,7 @@ export async function POST(request: Request) {
 
 const updateBranchSchema = branchSchema.extend({
   id: z.string().uuid(),
+  is_active: z.boolean().optional(),
 })
 
 export async function PATCH(request: Request) {
@@ -115,14 +123,20 @@ export async function PATCH(request: Request) {
     
     const supabase = getServiceClient()
     
+    const updatePayload: any = {
+      name: updateData.name,
+      address: updateData.address || null,
+      phone: updateData.phone || null,
+      email: updateData.email || null,
+    }
+    
+    if (updateData.is_active !== undefined) {
+      updatePayload.is_active = updateData.is_active
+    }
+    
     const { data: branch, error } = await supabase
       .from('branches')
-      .update({
-        name: updateData.name,
-        address: updateData.address || null,
-        phone: updateData.phone || null,
-        email: updateData.email || null,
-      })
+      .update(updatePayload)
       .eq('id', id)
       .eq('organization_id', org.id)
       .select()

@@ -6,7 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { MapPin, Plus, Edit, Trash2, X } from 'lucide-react'
+import { MapPin, Plus, Edit, Trash2, X, BarChart3, Building2, TrendingUp, Phone, Mail } from 'lucide-react'
+import { motion } from 'framer-motion'
 
 interface Branch {
   id: string
@@ -30,7 +31,9 @@ export default function BranchesPage() {
     address: '',
     phone: '',
     email: '',
+    is_active: true,
   })
+  const [showInactive, setShowInactive] = useState(false)
 
   useEffect(() => {
     fetchBranches()
@@ -38,7 +41,10 @@ export default function BranchesPage() {
 
   async function fetchBranches() {
     try {
-      const res = await fetch('/api/branches')
+      const url = showInactive 
+        ? '/api/branches?include_inactive=true'
+        : '/api/branches'
+      const res = await fetch(url)
       const data = await res.json()
       
       if (!res.ok) {
@@ -55,6 +61,10 @@ export default function BranchesPage() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    fetchBranches()
+  }, [showInactive])
 
   async function createBranch() {
     if (!formData.name.trim()) {
@@ -112,6 +122,7 @@ export default function BranchesPage() {
           address: formData.address.trim() || undefined,
           phone: formData.phone.trim() || undefined,
           email: formData.email.trim() || undefined,
+          is_active: formData.is_active,
         }),
       })
 
@@ -165,12 +176,36 @@ export default function BranchesPage() {
     setEditingId(null)
   }
 
+  async function toggleBranchActive(id: string, currentStatus: boolean) {
+    try {
+      const res = await fetch('/api/branches', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          is_active: !currentStatus,
+        }),
+      })
+
+      if (res.ok) {
+        fetchBranches()
+      } else {
+        const data = await res.json()
+        alert(data.error || 'Failed to update branch status')
+      }
+    } catch (error) {
+      console.error('Error toggling branch status:', error)
+      alert('Something went wrong. Please try again.')
+    }
+  }
+
   function startEdit(branch: Branch) {
     setFormData({
       name: branch.name,
       address: branch.address || '',
       phone: branch.phone || '',
       email: branch.email || '',
+      is_active: branch.is_active,
     })
     setEditingId(branch.id)
     setShowForm(true)
@@ -196,12 +231,29 @@ export default function BranchesPage() {
               Manage multiple locations from one dashboard
             </p>
           </div>
-          {!showForm && (
-            <Button onClick={() => setShowForm(true)} className="flex items-center gap-2">
-              <Plus className="h-4 w-4" />
-              Add Branch
-            </Button>
-          )}
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showInactive}
+                onChange={(e) => setShowInactive(e.target.checked)}
+                className="w-4 h-4"
+              />
+              <span className="text-sm text-gray-600 dark:text-gray-400">Show inactive</span>
+            </label>
+            <Link href="/branches/analytics">
+              <Button variant="outline" className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4" />
+                Analytics
+              </Button>
+            </Link>
+            {!showForm && (
+              <Button onClick={() => setShowForm(true)} className="flex items-center gap-2">
+                <Plus className="h-4 w-4" />
+                Add Branch
+              </Button>
+            )}
+          </div>
         </div>
 
         {showForm && (
@@ -253,6 +305,16 @@ export default function BranchesPage() {
                       placeholder="branch@example.com"
                     />
                   </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="is_active"
+                    checked={formData.is_active}
+                    onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
+                    className="w-4 h-4"
+                  />
+                  <Label htmlFor="is_active" className="cursor-pointer">Active</Label>
                 </div>
                 {error && (
                   <div className="rounded-lg bg-red-50 dark:bg-red-900/20 p-3 text-sm text-red-600 dark:text-red-400">
@@ -316,21 +378,63 @@ export default function BranchesPage() {
             <CardContent>
               <div className="space-y-4">
                 {branches.map((branch) => (
-                  <div
+                  <motion.div
                     key={branch.id}
-                    className="flex items-center justify-between p-4 border border-gray-200 dark:border-gray-800 rounded-lg"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={`flex items-center justify-between p-4 border rounded-lg transition-colors ${
+                      branch.is_active
+                        ? 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900'
+                        : 'border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 opacity-75'
+                    }`}
                   >
                     <div className="flex-1">
-                      <h3 className="text-lg font-semibold">{branch.name}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-semibold">{branch.name}</h3>
+                        <span className={`px-2 py-0.5 text-xs rounded-full ${
+                          branch.is_active
+                            ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+                        }`}>
+                          {branch.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
                       {branch.address && (
-                        <p className="text-sm text-gray-600 dark:text-gray-400">{branch.address}</p>
+                        <p className="text-sm text-gray-600 dark:text-gray-400 mt-1 flex items-center gap-1">
+                          <MapPin className="h-3 w-3" />
+                          {branch.address}
+                        </p>
                       )}
                       <div className="flex gap-4 mt-2 text-sm text-gray-600 dark:text-gray-400">
-                        {branch.phone && <span>📞 {branch.phone}</span>}
-                        {branch.email && <span>✉️ {branch.email}</span>}
+                        {branch.phone && (
+                          <span className="flex items-center gap-1">
+                            <Phone className="h-3 w-3" />
+                            {branch.phone}
+                          </span>
+                        )}
+                        {branch.email && (
+                          <span className="flex items-center gap-1">
+                            <Mail className="h-3 w-3" />
+                            {branch.email}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="flex gap-2">
+                      <Link href={`/branches/${branch.id}/analytics`}>
+                        <Button variant="outline" size="sm" className="flex items-center gap-1">
+                          <BarChart3 className="h-3 w-3" />
+                          Metrics
+                        </Button>
+                      </Link>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={() => toggleBranchActive(branch.id, branch.is_active)}
+                        title={branch.is_active ? 'Deactivate branch' : 'Activate branch'}
+                      >
+                        <Building2 className={`h-4 w-4 ${branch.is_active ? '' : 'text-green-600'}`} />
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => startEdit(branch)}>
                         <Edit className="h-4 w-4" />
                       </Button>
@@ -338,7 +442,7 @@ export default function BranchesPage() {
                         <Trash2 className="h-4 w-4 text-red-600" />
                       </Button>
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             </CardContent>
