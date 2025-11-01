@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Loader2, CreditCard, AlertCircle } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
 
 interface Order {
   id: string
@@ -33,7 +34,56 @@ export default function PaymentPage() {
     }
 
     fetchOrderAndInitiatePayment()
-  }, [orderId])
+    
+    // Set up realtime subscription for payment status
+    const supabase = createClient()
+    
+    // Listen for payment status updates
+    const paymentChannel = supabase
+      .channel('payment-status-channel')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'payments',
+          filter: `order_id=eq.${orderId}`,
+        },
+        (payload) => {
+          const payment = payload.new as any
+          
+          // If payment is successful, redirect to confirmation
+          if (payment.status === 'success') {
+            router.push(`/order/confirm?orderId=${orderId}&payment=success`)
+          } else if (payment.status === 'failed') {
+            setError('Payment failed. Please try again.')
+            setProcessing(false)
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'orders',
+          filter: `id=eq.${orderId}`,
+        },
+        (payload) => {
+          const updatedOrder = payload.new as any
+          // Update order status if it changes
+          if (updatedOrder.status === 'confirmed') {
+            // Payment was confirmed, redirect
+            router.push(`/order/confirm?orderId=${orderId}&payment=success`)
+          }
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(paymentChannel)
+    }
+  }, [orderId, router])
 
   async function fetchOrderAndInitiatePayment() {
     try {

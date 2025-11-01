@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Star } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { createClient } from '@/lib/supabase/client'
 
 interface Feedback {
   id: string
@@ -44,13 +45,58 @@ export default function FeedbackTVPage({ params }: { params: Promise<{ orgSlug: 
     return () => clearInterval(interval)
   }, [featuredFeedback, publicFeedback])
 
-  // Auto-refresh every 30 seconds
+  // Set up realtime subscription for new feedback
+  const channelRef = useRef<ReturnType<typeof createClient>['channel'] | null>(null)
+  
   useEffect(() => {
-    if (orgSlug) {
-      const interval = setInterval(() => {
-        fetchFeedback(orgSlug)
-      }, 30000)
-      return () => clearInterval(interval)
+    if (!orgSlug) return
+    
+    const supabase = createClient()
+    let isMounted = true
+    
+    // Get organization ID first, then set up realtime
+    async function setupRealtime() {
+      try {
+        const orgRes = await fetch(`/api/public/feedback/${orgSlug}`)
+        const orgData = await orgRes.json()
+        const organizationId = orgData.organization?.id
+        
+        if (!organizationId || !isMounted) return
+        
+        // Set up realtime subscription for new feedback
+        const channel = supabase
+          .channel('feedback-tv-channel')
+          .on(
+            'postgres_changes',
+            {
+              event: 'INSERT',
+              schema: 'public',
+              table: 'feedback',
+              filter: `organization_id=eq.${organizationId}`,
+            },
+            (payload) => {
+              // Refresh feedback when new feedback is added
+              if (isMounted) {
+                fetchFeedback(orgSlug)
+              }
+            }
+          )
+          .subscribe()
+        
+        channelRef.current = channel
+      } catch (error) {
+        console.error('Error setting up realtime:', error)
+      }
+    }
+    
+    setupRealtime()
+    
+    return () => {
+      isMounted = false
+      if (channelRef.current) {
+        supabase.removeChannel(channelRef.current)
+        channelRef.current = null
+      }
     }
   }, [orgSlug])
 

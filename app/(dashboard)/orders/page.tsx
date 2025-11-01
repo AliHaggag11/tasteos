@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Package, Clock, CheckCircle, XCircle } from 'lucide-react'
 import { format } from 'date-fns'
+import { createClient } from '@/lib/supabase/client'
 
 interface OrderItem {
   id: string
@@ -34,7 +35,31 @@ export default function OrdersPage() {
   const [filter, setFilter] = useState<string>('all')
 
   useEffect(() => {
+    const supabase = createClient()
+    
+    // Initial fetch
     fetchOrders()
+    
+    // Set up realtime subscription for all order changes
+    const channel = supabase
+      .channel('orders-management-channel')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+        },
+        (payload) => {
+          // Refresh orders when any change occurs
+          fetchOrders()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
   }, [filter])
 
   async function fetchOrders() {

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Clock, CheckCircle } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
 
 interface OrderItem {
   id: string
@@ -29,10 +30,32 @@ export default function KitchenPage() {
   const [filter, setFilter] = useState<'pending' | 'preparing' | 'ready'>('pending')
 
   useEffect(() => {
+    const supabase = createClient()
+    
+    // Initial fetch
     fetchOrders()
-    // Poll for new orders every 5 seconds
-    const interval = setInterval(fetchOrders, 5000)
-    return () => clearInterval(interval)
+    
+    // Set up realtime subscription for orders
+    const channel = supabase
+      .channel('kitchen-orders-channel')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `status=eq.${filter}`,
+        },
+        (payload) => {
+          // Refresh orders when any change occurs (INSERT, UPDATE, DELETE)
+          fetchOrders()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
   }, [filter])
 
   async function fetchOrders() {

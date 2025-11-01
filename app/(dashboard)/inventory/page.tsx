@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AlertTriangle, Package, TrendingDown, X, Plus, Edit, Trash2, ShoppingCart, Calendar, Upload, Download, FileSpreadsheet, HelpCircle } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { createClient } from '@/lib/supabase/client'
 
 interface Ingredient {
   id: string
@@ -135,6 +136,64 @@ export default function InventoryPage() {
 
   useEffect(() => {
     fetchInitialData()
+    
+    // Set up realtime subscriptions for inventory
+    const supabase = createClient()
+    
+    // Realtime for stock levels
+    const stockChannel = supabase
+      .channel('inventory-stock-levels')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'stock_levels',
+        },
+        (payload) => {
+          // Refresh stock levels when changed
+          fetchStockLevels()
+          // Also refresh stats
+          fetchInitialData()
+        }
+      )
+      .subscribe()
+    
+    // Realtime for stock alerts (new alerts)
+    const alertsChannel = supabase
+      .channel('inventory-stock-alerts')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'stock_alerts',
+        },
+        (payload) => {
+          // Refresh alerts when new alert is created
+          fetchAlerts()
+          // Also refresh stats
+          fetchInitialData()
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'stock_alerts',
+        },
+        (payload) => {
+          // Refresh alerts when alert is resolved/updated
+          fetchAlerts()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(stockChannel)
+      supabase.removeChannel(alertsChannel)
+    }
   }, [])
 
   useEffect(() => {

@@ -7,6 +7,7 @@ import { MenuItemCard } from '@/components/menu/menu-item-card'
 import { CartDrawer } from '@/components/cart/cart-drawer'
 import { RecommendationsSection } from '@/components/recommendations/recommendations-section'
 import { ShoppingCart } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
 
 interface Category {
   id: string
@@ -51,6 +52,42 @@ export default function MenuPage() {
 
   useEffect(() => {
     fetchMenuData()
+    
+    // Set up realtime subscription for menu availability changes
+    const supabase = createClient()
+    
+    // Realtime for menu items availability
+    const menuChannel = supabase
+      .channel('menu-availability-channel')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'menu_items',
+        },
+        (payload) => {
+          // Refresh menu when item availability changes
+          fetchMenuData()
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'branch_item_availability',
+        },
+        (payload) => {
+          // Refresh menu when branch-specific availability changes
+          fetchMenuData()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(menuChannel)
+    }
   }, [])
 
   // Store table information from URL params in localStorage for checkout
