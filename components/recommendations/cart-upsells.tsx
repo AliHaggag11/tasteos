@@ -51,9 +51,9 @@ export function CartUpsells({
       })
 
       const data = await res.json()
-      if (data.recommendations?.upsells) {
+      if (data.upsells) {
         // Match upsells with menu items
-        const matchedUpsells = data.recommendations.upsells
+        const matchedUpsells = data.upsells
           .map((upsell: any) => {
             const menuItem = menuItems.find(
               item => item.name_en.toLowerCase() === upsell.item.toLowerCase()

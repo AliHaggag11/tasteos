@@ -35,6 +35,21 @@ export default function CheckoutPage() {
   const pointsDiscount = (pointsToRedeem / 100) * 10
   const total = Math.max(0, subtotal + tax - pointsDiscount)
 
+  // Load table information from localStorage (set when accessing menu via QR code)
+  useEffect(() => {
+    const tableInfo = localStorage.getItem('tableInfo')
+    if (tableInfo && orderType === 'dine-in') {
+      // Parse format: {branchId}-{tableNumber}
+      const match = tableInfo.match(/^([^-]+)-(\d+)$/)
+      if (match) {
+        const [, branchId, tableNumber] = match
+        // Store both branch ID and table number
+        localStorage.setItem('branchId', branchId)
+        setCustomerInfo(prev => ({ ...prev, tableNumber }))
+      }
+    }
+  }, [orderType])
+
   // Check loyalty balance when phone/email changes
   useEffect(() => {
     if (customerInfo.phone || customerInfo.email) {
@@ -89,11 +104,14 @@ export default function CheckoutPage() {
     setLoading(true)
 
     try {
-      // First, get or create a branch (using default branch for now)
-      // In production, this would come from organization context
-      const branchRes = await fetch('/api/branches')
-      const branchData = await branchRes.json()
-      const branchId = branchData.branches?.[0]?.id
+      // Get branch ID from localStorage (set when accessing via QR code) or default to first branch
+      let branchId = localStorage.getItem('branchId')
+      
+      if (!branchId) {
+        const branchRes = await fetch('/api/branches')
+        const branchData = await branchRes.json()
+        branchId = branchData.branches?.[0]?.id
+      }
 
       if (!branchId) {
         throw new Error('No branch available')
@@ -115,7 +133,7 @@ export default function CheckoutPage() {
         })),
         customer_name: customerInfo.name || undefined,
         customer_phone: customerInfo.phone || undefined,
-        customer_email: customerInfo.email || undefined,
+        customer_email: customerInfo.email?.trim() || undefined,
         table_id: tableId,
         special_requests: specialRequests || undefined,
         points_redeemed: pointsToRedeem > 0 && loyaltyCardId ? pointsToRedeem : undefined,
@@ -364,8 +382,6 @@ export default function CheckoutPage() {
                 )}
                 {checkingLoyalty && (
                   <div className="mb-4 text-sm text-gray-600 dark:text-gray-400">
- наибольший<｜tool▁call▁end｜><｜tool▁call▁begin｜>
-grep
                     Checking loyalty points...
                   </div>
                 )}

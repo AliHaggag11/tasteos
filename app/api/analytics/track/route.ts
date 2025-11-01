@@ -38,18 +38,28 @@ export async function POST(request: Request) {
     // If no org from context (public menu routes), get it from menu_item_id
     if (!org && menu_item_id) {
       const supabase = getServiceClient()
-      const { data: menuItem } = await supabase
+      const { data: menuItem, error: menuError } = await supabase
         .from('menu_items')
         .select('organization_id')
         .eq('id', menu_item_id)
         .single()
       
+      if (menuError) {
+        console.error('Error fetching menu item:', menuError)
+        return NextResponse.json({ error: 'Menu item not found' }, { status: 404 })
+      }
+      
       if (menuItem) {
-        const { data: organization } = await supabase
+        const { data: organization, error: orgError } = await supabase
           .from('organizations')
           .select('*')
           .eq('id', menuItem.organization_id)
           .single()
+        
+        if (orgError) {
+          console.error('Error fetching organization:', orgError)
+          return NextResponse.json({ error: 'Organization not found' }, { status: 404 })
+        }
         
         org = organization
       }

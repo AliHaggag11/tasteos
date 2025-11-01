@@ -55,10 +55,10 @@ export function RecommendationsSection({
       })
 
       const data = await res.json()
-      if (data.recommendations) {
+      if (data.recommendations || data.upsells) {
         const recs = [
-          ...(data.recommendations.recommendations || []),
-          ...(data.recommendations.upsells || []).map((u: any) => ({
+          ...(data.recommendations || []),
+          ...(data.upsells || []).map((u: any) => ({
             item: u.item,
             reason: u.message,
             type: 'upsell' as const,

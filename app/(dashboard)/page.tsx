@@ -20,7 +20,7 @@ export default function DashboardPage() {
   const modules = [
     {
       name: 'Dashboard',
-      href: '/dashboard',
+      href: '/app',
       icon: LayoutDashboard,
       color: 'from-blue-500 to-blue-600',
       bgGradient: 'bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950 dark:to-blue-900',

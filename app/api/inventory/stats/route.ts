@@ -45,11 +45,10 @@ export async function GET(request: Request) {
     
     const branchIds = organizationBranches?.map(b => b.id) || []
     
-    // Count low stock items
+    // Count low stock items - fetch all and filter in memory since we can't use raw()
     let stockQuery = supabase
       .from('stock_levels')
-      .select('*', { count: 'exact', head: true })
-      .lte('current_quantity', supabase.raw('reorder_point'))
+      .select('current_quantity, reorder_point')
     
     if (branchId) {
       stockQuery = stockQuery.eq('branch_id', branchId)
@@ -57,14 +56,10 @@ export async function GET(request: Request) {
       stockQuery = stockQuery.in('branch_id', branchIds)
     }
     
-    const { count: lowStockCount } = await stockQuery
+    const { data: stockLevelsForCount } = await stockQuery
+    const lowStockCount = stockLevelsForCount?.filter(s => s.current_quantity <= s.reorder_point).length || 0
     
     // Calculate total stock value (this would need a cost field - simplified for now)
-    const { data: stockLevels } = await supabase
-      .from('stock_levels')
-      .select('current_quantity')
-      .in('branch_id', branchIds)
-    
     const totalStockValue = 0 // TODO: Calculate based on ingredient costs when available
     
     return NextResponse.json({

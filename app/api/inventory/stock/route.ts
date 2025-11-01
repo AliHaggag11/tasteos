@@ -21,11 +21,17 @@ function getServiceClient() {
 
 const stockLevelSchema = z.object({
   branch_id: z.string().uuid(),
-  ingredient_id: z.string().uuid(),
+  ingredient_id: z.string().uuid().optional(),
+  menu_item_id: z.string().uuid().optional(),
   current_quantity: z.number().nonnegative(),
   par_level: z.number().nonnegative(),
   reorder_point: z.number().nonnegative(),
-})
+}).refine(
+  (data) => (data.ingredient_id !== undefined) !== (data.menu_item_id !== undefined),
+  {
+    message: "Either ingredient_id or menu_item_id must be provided, but not both",
+  }
+)
 
 // GET stock levels
 export async function GET(request: Request) {
@@ -53,6 +59,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ stockLevels: [] })
     }
     
+    // Try to fetch with menu_items first (after migration)
     let query = supabase
       .from('stock_levels')
       .select(`
@@ -64,6 +71,17 @@ export async function GET(request: Request) {
           unit,
           category,
           supplier
+        ),
+        menu_items (
+          id,
+          name_en,
+          name_ar,
+          price,
+          categories (
+            id,
+            name_en,
+            name_ar
+          )
         )
       `)
       .in('branch_id', branchIds)
@@ -72,11 +90,44 @@ export async function GET(request: Request) {
       query = query.eq('branch_id', branchId)
     }
     
-    const { data: stockLevels, error } = await query
+    let { data: stockLevels, error } = await query
+    
+    // If error is about menu_items not existing, fall back to simpler query
+    if (error && (error.message?.includes('menu_items') || error.message?.includes('menu_item_id') || error.code === 'PGRST116')) {
+      console.warn('Menu items relationship not available, using ingredients only. Run migration 005 to enable product stock levels.')
+      const fallbackQuery = supabase
+        .from('stock_levels')
+        .select(`
+          *,
+          branches (id, name),
+          ingredients (
+            id,
+            name,
+            unit,
+            category,
+            supplier
+          )
+        `)
+        .in('branch_id', branchIds)
+      
+      if (branchId) {
+        fallbackQuery.eq('branch_id', branchId)
+      }
+      
+      const { data: fallbackData, error: fallbackError } = await fallbackQuery
+      
+      if (fallbackError) {
+        console.error('Error fetching stock levels:', fallbackError)
+        return NextResponse.json({ error: 'Failed to fetch stock levels', details: fallbackError.message }, { status: 500 })
+      }
+      
+      stockLevels = (fallbackData || []).map((item: any) => ({ ...item, menu_items: null, menu_item_id: null }))
+      error = null
+    }
     
     if (error) {
       console.error('Error fetching stock levels:', error)
-      return NextResponse.json({ error: 'Failed to fetch stock levels' }, { status: 500 })
+      return NextResponse.json({ error: 'Failed to fetch stock levels', details: error.message }, { status: 500 })
     }
     
     return NextResponse.json({ stockLevels: stockLevels || [] })
@@ -100,13 +151,27 @@ export async function POST(request: Request) {
     
     const supabase = getServiceClient()
     
-    // Check if stock level already exists
-    const { data: existing } = await supabase
-      .from('stock_levels')
-      .select('id')
-      .eq('branch_id', validatedData.branch_id)
-      .eq('ingredient_id', validatedData.ingredient_id)
-      .maybeSingle()
+    // Build the match query based on whether it's an ingredient or menu item
+    const matchQuery = validatedData.ingredient_id
+      ? supabase.from('stock_levels').select('id').eq('branch_id', validatedData.branch_id).eq('ingredient_id', validatedData.ingredient_id)
+      : supabase.from('stock_levels').select('id').eq('branch_id', validatedData.branch_id).eq('menu_item_id', validatedData.menu_item_id)
+    
+    const { data: existing } = await matchQuery.maybeSingle()
+    
+    const insertData: any = {
+      branch_id: validatedData.branch_id,
+      current_quantity: validatedData.current_quantity,
+      par_level: validatedData.par_level,
+      reorder_point: validatedData.reorder_point,
+    }
+    
+    if (validatedData.ingredient_id) {
+      insertData.ingredient_id = validatedData.ingredient_id
+      insertData.menu_item_id = null
+    } else {
+      insertData.menu_item_id = validatedData.menu_item_id
+      insertData.ingredient_id = null
+    }
     
     let result
     if (existing) {
@@ -123,7 +188,18 @@ export async function POST(request: Request) {
         .select(`
           *,
           branches (id, name),
-          ingredients (*)
+          ingredients (*),
+          menu_items (
+            id,
+            name_en,
+            name_ar,
+            price,
+            categories (
+              id,
+              name_en,
+              name_ar
+            )
+          )
         `)
         .single()
       
@@ -132,17 +208,22 @@ export async function POST(request: Request) {
       // Create new
       const { data, error } = await supabase
         .from('stock_levels')
-        .insert({
-          branch_id: validatedData.branch_id,
-          ingredient_id: validatedData.ingredient_id,
-          current_quantity: validatedData.current_quantity,
-          par_level: validatedData.par_level,
-          reorder_point: validatedData.reorder_point,
-        })
+        .insert(insertData)
         .select(`
           *,
           branches (id, name),
-          ingredients (*)
+          ingredients (*),
+          menu_items (
+            id,
+            name_en,
+            name_ar,
+            price,
+            categories (
+              id,
+              name_en,
+              name_ar
+            )
+          )
         `)
         .single()
       
@@ -164,9 +245,20 @@ export async function POST(request: Request) {
   }
 }
 
-const updateStockLevelSchema = stockLevelSchema.extend({
+const updateStockLevelSchema = z.object({
   id: z.string().uuid(),
-})
+  branch_id: z.string().uuid(),
+  ingredient_id: z.string().uuid().optional(),
+  menu_item_id: z.string().uuid().optional(),
+  current_quantity: z.number().nonnegative(),
+  par_level: z.number().nonnegative(),
+  reorder_point: z.number().nonnegative(),
+}).refine(
+  (data) => (data.ingredient_id !== undefined) !== (data.menu_item_id !== undefined),
+  {
+    message: "Either ingredient_id or menu_item_id must be provided, but not both",
+  }
+)
 
 // Update stock level
 export async function PATCH(request: Request) {
@@ -195,7 +287,18 @@ export async function PATCH(request: Request) {
       .select(`
         *,
         branches (id, name),
-        ingredients (*)
+        ingredients (*),
+        menu_items (
+          id,
+          name_en,
+          name_ar,
+          price,
+          categories (
+            id,
+            name_en,
+            name_ar
+          )
+        )
       `)
       .single()
     

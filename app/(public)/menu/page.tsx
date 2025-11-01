@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { MenuItemCard } from '@/components/menu/menu-item-card'
 import { CartDrawer } from '@/components/cart/cart-drawer'
@@ -41,6 +41,7 @@ interface CartItem {
 
 export default function MenuPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [items, setItems] = useState<MenuItem[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
@@ -51,6 +52,14 @@ export default function MenuPage() {
   useEffect(() => {
     fetchMenuData()
   }, [])
+
+  // Store table information from URL params in localStorage for checkout
+  useEffect(() => {
+    const tableParam = searchParams.get('table')
+    if (tableParam) {
+      localStorage.setItem('tableInfo', tableParam)
+    }
+  }, [searchParams])
 
   async function fetchMenuData() {
     try {

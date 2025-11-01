@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ArrowLeft, Plus, QrCode, Download, Trash2, X } from 'lucide-react'
 import jsPDF from 'jspdf'
+import QRCode from 'qrcode'
 
 interface Branch {
   id: string
@@ -22,6 +23,7 @@ interface Table {
   last_scan_at?: string
   created_at: string
   branches: Branch
+  renderedQrCode?: string
 }
 
 export default function QRCodePage() {
@@ -42,9 +44,6 @@ export default function QRCodePage() {
       const res = await fetch('/api/branches')
       const data = await res.json()
       setBranches(data.branches || [])
-      if (data.branches?.length > 0 && !selectedBranch) {
-        setSelectedBranch(data.branches[0].id)
-      }
     } catch (error) {
       console.error('Error fetching branches:', error)
     }
@@ -57,7 +56,31 @@ export default function QRCodePage() {
         : '/api/tables/qr'
       const res = await fetch(url)
       const data = await res.json()
-      setTables(data.tables || [])
+      
+      // Generate QR codes for tables that don't have base64 data
+      const tablesWithQr = await Promise.all(
+        (data.tables || []).map(async (table: Table) => {
+          // Check if qr_code_url is a base64 data URL or a legacy format
+          if (!table.qr_code_url || !table.qr_code_url.startsWith('data:image')) {
+            // Generate QR code for legacy format like /qr/downtown-table-1
+            // or use the menu URL format
+            const qrUrl = table.qr_code_url?.startsWith('/qr/') 
+              ? `${process.env.NEXT_PUBLIC_APP_URL || window.location.origin}${table.qr_code_url}`
+              : `${process.env.NEXT_PUBLIC_APP_URL || window.location.origin}/menu?table=${table.branches.id}-${table.table_number}`
+            
+            try {
+              const qrDataUrl = await QRCode.toDataURL(qrUrl)
+              return { ...table, renderedQrCode: qrDataUrl }
+            } catch (error) {
+              console.error('Error generating QR code:', error)
+              return table
+            }
+          }
+          return table
+        })
+      )
+      
+      setTables(tablesWithQr)
     } catch (error) {
       console.error('Error fetching tables:', error)
     } finally {
@@ -66,9 +89,7 @@ export default function QRCodePage() {
   }
 
   useEffect(() => {
-    if (branches.length > 0) {
-      fetchData()
-    }
+    fetchData()
   }, [selectedBranch])
 
   async function createTable() {
@@ -239,9 +260,9 @@ export default function QRCodePage() {
               <Card key={table.id}>
                 <CardContent className="p-6">
                   <div className="text-center">
-                    {table.qr_code_url && (
+                    {(table.renderedQrCode || table.qr_code_url) && (
                       <img
-                        src={table.qr_code_url}
+                        src={table.renderedQrCode || table.qr_code_url}
                         alt={`QR Code for Table ${table.table_number}`}
                         className="w-full h-auto mb-4 rounded-lg border border-gray-200"
                       />
@@ -256,7 +277,7 @@ export default function QRCodePage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => downloadQRCode(table.qr_code_url, table.table_number)}
+                        onClick={() => downloadQRCode(table.renderedQrCode || table.qr_code_url, table.table_number)}
                         className="flex-1"
                       >
                         <Download className="h-4 w-4 mr-1" />

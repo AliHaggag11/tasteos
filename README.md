@@ -83,7 +83,12 @@ Run the database migration:
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Access the application:
+- **Landing page**: http://localhost:3000
+- **App dashboard**: http://localhost:3000/app  
+- **Public menu (Blimey)**: http://localhost:3000/menu (with organization context)
+
+**Note**: The app uses subdomain-based multi-tenancy. In production, each restaurant has its own subdomain (e.g., `blimey.tasteos.app`). For local development, the app works without subdomains by inferring organization context from menu items.
 
 ## 📁 Project Structure
 

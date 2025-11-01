@@ -25,14 +25,45 @@ const CACHE_TTL = 15 * 60 * 1000 // 15 minutes
 
 export async function POST(request: Request) {
   try {
-    const org = await getOrganization()
+    let org = await getOrganization()
+    
+    const body = await request.json()
+    const { customerPhone, customerEmail, cartItems = [] } = body
+    
+    // If no org from subdomain/auth and we have cart items, try to derive from menu item
+    if (!org && cartItems.length > 0) {
+      const supabase = getServiceClient()
+      const firstItem = cartItems[0]
+      
+      // Try to find organization from menu item ID (if present)
+      if (firstItem.id) {
+        try {
+          const { data: menuItem } = await supabase
+            .from('menu_items')
+            .select('organization_id')
+            .eq('id', firstItem.id)
+            .single()
+          
+          if (menuItem) {
+            const { data: organization } = await supabase
+              .from('organizations')
+              .select('*')
+              .eq('id', menuItem.organization_id)
+              .single()
+            
+            if (organization) {
+              org = organization
+            }
+          }
+        } catch (error) {
+          console.error('Error deriving organization from menu item:', error)
+        }
+      }
+    }
     
     if (!org) {
       return NextResponse.json({ error: 'Organization not found' }, { status: 404 })
     }
-    
-    const body = await request.json()
-    const { customerPhone, customerEmail, cartItems = [] } = body
     
     const supabase = getServiceClient()
     
@@ -118,7 +149,7 @@ export async function POST(request: Request) {
     const cached = recommendationCache.get(cacheKey)
     
     if (cached && cached.expires > Date.now()) {
-      return NextResponse.json({ recommendations: cached.data })
+      return NextResponse.json(cached.data)
     }
     
     // Generate recommendations
@@ -140,7 +171,7 @@ export async function POST(request: Request) {
       }
     }
     
-    return NextResponse.json({ recommendations })
+    return NextResponse.json(recommendations)
   } catch (error) {
     console.error('Error generating recommendations:', error)
     return NextResponse.json({ 

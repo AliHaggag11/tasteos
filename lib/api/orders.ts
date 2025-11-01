@@ -20,13 +20,19 @@ function getServiceClient() {
   )
 }
 
+// Custom UUID validator that accepts nil UUIDs (all zeros)
+const uuidSchema = z.string().refine(
+  (val) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val),
+  { message: 'Invalid UUID' }
+)
+
 const orderSchema = z.object({
-  branch_id: z.string().uuid(),
-  customer_id: z.string().uuid().optional(),
+  branch_id: uuidSchema,
+  customer_id: uuidSchema.optional(),
   table_id: z.string().optional(), // Allow string for table number (can be parsed later to UUID)
   order_type: z.enum(['dine-in', 'takeaway', 'delivery']),
   items: z.array(z.object({
-    menu_item_id: z.string().uuid(),
+    menu_item_id: uuidSchema,
     item_name: z.string(),
     quantity: z.number().int().positive(),
     price: z.number().positive(),
@@ -37,7 +43,7 @@ const orderSchema = z.object({
   customer_email: z.string().email().optional().or(z.literal('')),
   customer_name: z.string().optional(),
   points_redeemed: z.number().int().min(0).optional(),
-  loyalty_card_id: z.string().uuid().optional(),
+  loyalty_card_id: uuidSchema.optional(),
 })
 
 export async function createOrder(organizationId: string, data: z.infer<typeof orderSchema>) {
@@ -136,7 +142,11 @@ export async function createOrder(organizationId: string, data: z.infer<typeof o
     .select()
     .single()
   
-  if (orderError) throw orderError
+  if (orderError) {
+    console.error('Error creating order in DB:', orderError)
+    console.error('Order data:', { organizationId, branch_id: data.branch_id, tableId, customerId })
+    throw orderError
+  }
   
   // Create order items
   const orderItems = data.items.map(item => ({
