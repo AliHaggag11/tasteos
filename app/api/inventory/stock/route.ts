@@ -72,8 +72,6 @@ export async function GET(request: Request) {
       query = query.eq('branch_id', branchId)
     }
     
-    query = query.order('ingredients.name')
-    
     const { data: stockLevels, error } = await query
     
     if (error) {

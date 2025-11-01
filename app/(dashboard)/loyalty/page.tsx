@@ -1,9 +1,37 @@
+'use client'
+
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Gift, TrendingUp, Users } from 'lucide-react'
 
 export default function LoyaltyPage() {
+  const [stats, setStats] = useState({
+    activeMembers: 0,
+    pointsRedeemed: 0,
+    redemptionRate: 0,
+  })
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    fetchStats()
+  }, [])
+
+  async function fetchStats() {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/loyalty/stats')
+      const data = await res.json()
+      
+      setStats(data.stats || { activeMembers: 0, pointsRedeemed: 0, redemptionRate: 0 })
+    } catch (error) {
+      console.error('Error fetching stats:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-gray-50 dark:bg-gray-950">
       <nav className="border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950">
@@ -33,8 +61,14 @@ export default function LoyaltyPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-3xl font-bold">0</p>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">Total loyalty members</p>
+              {loading ? (
+                <div className="h-12 w-12 animate-spin rounded-full border-4 border-orange-600 border-t-transparent" />
+              ) : (
+                <>
+                  <p className="text-3xl font-bold">{stats.activeMembers}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">Total loyalty members</p>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -46,8 +80,14 @@ export default function LoyaltyPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-3xl font-bold">0</p>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">This month</p>
+              {loading ? (
+                <div className="h-12 w-12 animate-spin rounded-full border-4 border-orange-600 border-t-transparent" />
+              ) : (
+                <>
+                  <p className="text-3xl font-bold">{stats.pointsRedeemed}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">This month</p>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -59,8 +99,14 @@ export default function LoyaltyPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-3xl font-bold">0%</p>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">Average redemption</p>
+              {loading ? (
+                <div className="h-12 w-12 animate-spin rounded-full border-4 border-orange-600 border-t-transparent" />
+              ) : (
+                <>
+                  <p className="text-3xl font-bold">{stats.redemptionRate}%</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">Average redemption</p>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -118,4 +164,3 @@ export default function LoyaltyPage() {
     </div>
   )
 }
-
